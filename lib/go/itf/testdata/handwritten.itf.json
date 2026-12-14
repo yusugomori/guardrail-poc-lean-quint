@@ -1,0 +1,38 @@
+{
+  "#meta": {"format": "ITF", "source": "handwritten.qnt", "status": "ok"},
+  "params": ["N"],
+  "vars": ["m", "s", "t", "l", "r", "res", "big", "plain", "flag", "inf", "mbt::actionTaken", "mbt::nondetPicks", "mbt::actionTaken", "mbt::nondetPicks"],
+  "loop": 1,
+  "states": [
+    {
+      "#meta": {"index": 0},
+      "m": {"#map": [["alice", {"#bigint": "100"}], ["bob", {"#bigint": "-5"}]]},
+      "s": {"#set": [{"#bigint": "1"}, {"#bigint": "2"}]},
+      "t": {"#tup": [{"#bigint": "7"}, "x", true]},
+      "l": [{"#bigint": "1"}, "two"],
+      "r": {"src": "alice", "amount": {"#bigint": "42"}, "status": {"tag": "Held", "value": {"#tup": []}}},
+      "res": {"tag": "Rejected", "value": {"tag": "InsufficientFunds", "value": {"#tup": []}}},
+      "big": {"#bigint": "123456789012345678901234567890"},
+      "plain": 17,
+      "flag": false,
+      "inf": {"#unserializable": "Int"},
+      "mbt::actionTaken": "init",
+      "mbt::nondetPicks": {"key": {"tag": "None", "value": {"#tup": []}}, "amount": {"tag": "None", "value": {"#tup": []}}}
+    },
+    {
+      "#meta": {"index": 1},
+      "m": {"#map": [[{"#tup": ["a", {"#bigint": "1"}]}, {"#set": []}]]},
+      "s": {"#set": []},
+      "t": {"#tup": []},
+      "l": [],
+      "r": {"src": "bob", "amount": {"#bigint": "0"}, "status": {"tag": "Committed", "value": {"#tup": []}}},
+      "res": {"tag": "Ok", "value": {"#tup": []}},
+      "big": {"#bigint": "-1"},
+      "plain": -3,
+      "flag": true,
+      "inf": {"#unserializable": "Nat"},
+      "mbt::actionTaken": "reserve",
+      "mbt::nondetPicks": {"key": {"tag": "Some", "value": "k1"}, "amount": {"tag": "Some", "value": {"#bigint": "-1"}}}
+    }
+  ]
+}

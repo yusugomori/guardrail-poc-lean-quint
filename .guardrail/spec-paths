@@ -1,0 +1,16 @@
+# Spec path prefixes (DESIGN §3, [H:spec]). One per line; a trailing "/" means "this directory".
+# Commits touching these paths need a `Spec-Change:` trailer and must not touch anything else
+# (checked by lib/scripts/spec-trailers.sh). Gate definitions ([H:gate]: Makefile, lib/lean/,
+# lib/scripts/, .github/, .guardrail/, AGENTS.md, examples/ledger/go/go.mod, and the Lean build
+# configuration lean-toolchain / lake-manifest.json / Ledger.lean) are protected by CODEOWNERS
+# instead. examples/ledger/lean/lakefile.toml is [H:spec] and therefore listed below.
+docs/DESIGN.md
+examples/ledger/contract/
+examples/ledger/lean/Ledger/Spec/
+examples/ledger/lean/Ledger/Obligations.lean
+examples/ledger/lean/Ledger/Oracle.lean
+examples/ledger/lean/Ledger/Json.lean
+examples/ledger/lean/Main.lean
+examples/ledger/lean/lakefile.toml
+examples/ledger/quint/
+examples/ledger/mutants/

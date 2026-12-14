@@ -1,0 +1,14 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "guardrail",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../../../lib/lean",
+   "copy": false,
+   "configFile": "lakefile.toml"}],
+ "name": "ledger",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

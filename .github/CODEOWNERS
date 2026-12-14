@@ -1,0 +1,43 @@
+# CODEOWNERS (DESIGN §3, §7.3) — [H:gate] human-owned.
+#
+# !!! PLACEHOLDER TEAMS !!!
+# `@your-org/spec-owners` and `@your-org/guardrail-owners` are placeholders, not real teams.
+# Replace them with real GitHub teams/users before enabling "Require review from Code Owners"
+# in the branch protection rules (CODEOWNERS has no effect without that setting).
+#
+# Later rules take precedence over earlier ones.
+
+# ---- specification ([H:spec], also needs a `Spec-Change:` trailer; see .guardrail/spec-paths) ----
+/docs/DESIGN.md                                   @your-org/spec-owners
+/examples/ledger/contract/                        @your-org/spec-owners
+/examples/ledger/lean/Ledger/Spec/                @your-org/spec-owners
+/examples/ledger/lean/Ledger/Obligations.lean     @your-org/spec-owners
+/examples/ledger/lean/Ledger/Oracle.lean          @your-org/spec-owners
+/examples/ledger/lean/Ledger/Json.lean            @your-org/spec-owners
+/examples/ledger/lean/Main.lean                   @your-org/spec-owners
+/examples/ledger/lean/lakefile.toml               @your-org/spec-owners
+/examples/ledger/quint/                           @your-org/spec-owners
+/examples/ledger/mutants/                         @your-org/spec-owners
+
+# ---- gate definitions and trusted library code ([H:gate], no trailer required) ----
+/Makefile                                         @your-org/guardrail-owners
+/lib/lean/                                        @your-org/guardrail-owners
+/lib/scripts/                                     @your-org/guardrail-owners
+/.github/                                         @your-org/guardrail-owners
+/.guardrail/                                      @your-org/guardrail-owners
+/AGENTS.md                                        @your-org/guardrail-owners
+/CLAUDE.md                                        @your-org/guardrail-owners
+/package.json                                     @your-org/guardrail-owners
+/package-lock.json                                @your-org/guardrail-owners
+/go.work                                          @your-org/guardrail-owners
+/examples/ledger/go/go.mod                        @your-org/guardrail-owners
+/examples/ledger/lean/lean-toolchain              @your-org/guardrail-owners
+/examples/ledger/lean/lake-manifest.json          @your-org/guardrail-owners
+/examples/ledger/lean/Ledger.lean                 @your-org/guardrail-owners
+# a lakefile.lean must never appear (rejected by lean-forbidden.sh); route any attempt to review
+/examples/ledger/lean/lakefile.lean               @your-org/guardrail-owners
+
+# ---- trusted computing base ([T], unproven glue / test harness; human review recommended) ----
+/examples/ledger/go/spec/                         @your-org/spec-owners
+/examples/ledger/go/internal/harness/             @your-org/guardrail-owners
+/lib/go/                                          @your-org/guardrail-owners

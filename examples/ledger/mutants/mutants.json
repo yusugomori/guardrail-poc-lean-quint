@@ -1,0 +1,522 @@
+[
+  {
+    "id": "M1_fee_floor",
+    "file": "examples/ledger/go/ledger/fee.go",
+    "find": "+ 9999) / ",
+    "replace": ") / ",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "手数料を切り捨てにする（分割送金で手数料を逃れられる）"
+  },
+  {
+    "id": "M2_fee_no_cap",
+    "file": "examples/ledger/go/ledger/fee.go",
+    "find": "min(ceil, FeeCap)",
+    "replace": "ceil",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "手数料上限 FEE_CAP を外す（上限が効くのは ceil 手数料が 6 以上になる amount >= 167。134..166 は上限なしでも 5）"
+  },
+  {
+    "id": "M3_balance_ignores_fee",
+    "file": "examples/ledger/go/ledger/reserve.go",
+    "find": "s.balances[src] < amount+fee {",
+    "replace": "s.balances[src] < amount {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "残高判定で fee を忘れる（過振込）"
+  },
+  {
+    "id": "M4_exact_balance_rejected",
+    "file": "examples/ledger/go/ledger/reserve.go",
+    "find": "s.balances[src] < amount+fee {",
+    "replace": "s.balances[src] <= amount+fee {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "ちょうど同額を InsufficientFunds で拒否する（境界の off-by-one）"
+  },
+  {
+    "id": "M5_idempotency_ignored",
+    "file": "examples/ledger/go/ledger/reserve.go",
+    "find": "if h, exists := s.holds[key]; exists {",
+    "replace": "if h, exists := s.holds[key]; exists && false {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "冪等キーを無視して既存キーでも新規保留（二重引落し）"
+  },
+  {
+    "id": "M6_key_conflict_ignored",
+    "file": "examples/ledger/go/ledger/reserve.go",
+    "find": "if h.Src == src && h.Dst == dst && h.Amount == amount {",
+    "replace": "if true {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "パラメタ不一致でも replayed を返す（KeyConflict を返さない）"
+  },
+  {
+    "id": "M7_expire_ignores_status",
+    "file": "examples/ledger/go/ledger/expire.go",
+    "find": "if h.Status != Held {",
+    "replace": "if false {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "Expire が status を見ない（Committed を再解放 = 二重解放）"
+  },
+  {
+    "id": "M8_commit_ignores_status",
+    "file": "examples/ledger/go/ledger/commit.go",
+    "find": "if h.Status != Held {",
+    "replace": "if false {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "Commit が status を見ない（Cancelled/Expired 後に確定）"
+  },
+  {
+    "id": "M9_expire_ignores_deadline",
+    "file": "examples/ledger/go/ledger/expire.go",
+    "find": "if s.clk.Now() < h.ExpiresAt {",
+    "replace": "if false {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "Expire の期限判定を外す（期限前の早期解放）"
+  },
+  {
+    "id": "M10_same_account_before_unknown",
+    "file": "examples/ledger/go/ledger/reserve.go",
+    "find": "if !s.known(src) || !s.known(dst) {",
+    "replace": "if src != dst && (!s.known(src) || !s.known(dst)) {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "UnknownAccount と SameAccount の判定順を入れ替える（mallory→mallory が SameAccount になる）"
+  },
+  {
+    "id": "M11_commit_skips_fee_pool",
+    "file": "examples/ledger/go/ledger/commit.go",
+    "find": "s.feePool += h.Fee",
+    "replace": "_ = h.Fee",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "Commit で feePool に加算しない（保存則違反）"
+  },
+  {
+    "id": "M12_rejected_reserve_records_key",
+    "file": "examples/ledger/go/ledger/reserve.go",
+    "find": "return rejected(InsufficientFunds)",
+    "replace": "s.holds[key] = Hold{Key: key, Src: src, Dst: dst, Amount: amount, Fee: fee, ExpiresAt: s.clk.Now() + HoldTTL, Status: Held}; return rejected(InsufficientFunds)",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "拒否した Reserve でもキーを記録する（rejected で状態が変わる）"
+  },
+  {
+    "id": "M13_cancel_keeps_fee",
+    "file": "examples/ledger/go/ledger/cancel.go",
+    "find": "s.balances[h.Src] += h.Amount + h.Fee",
+    "replace": "s.balances[h.Src] += h.Amount",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "Cancel の返金から fee を除く（手数料が消える）"
+  },
+  {
+    "id": "M14_no_mutex",
+    "file": "examples/ledger/go/ledger/service.go",
+    "find": "mu := &s.mu",
+    "replace": "mu := &sync.Mutex{}",
+    "gate": "go-app",
+    "expect": "WARNING: DATA RACE",
+    "why": "Service の mutex を外す（呼び出しごとに新しい mutex = 排他なし）。非形式: -race 付き並行テスト TestConcurrentConservation が検出"
+  },
+  {
+    "id": "M15_commit_returns_stale_hold",
+    "file": "examples/ledger/go/ledger/commit.go",
+    "find": "\th.Status = Committed\n\ts.holds[key] = h\n",
+    "replace": "\tc := h\n\tc.Status = Committed\n\ts.holds[key] = c\n",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "Commit の応答 Result.Hold が更新前（Held）のまま（harness の Result.Hold 検査）"
+  },
+  {
+    "id": "M16_replay_returns_empty_hold",
+    "file": "examples/ledger/go/ledger/reserve.go",
+    "find": "return replayed(h)",
+    "replace": "return replayed(Hold{})",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "replayed の応答に空の Hold を返す（Result.Hold 検査）"
+  },
+  {
+    "id": "M17_unixclock_millis",
+    "file": "examples/ledger/go/ledger/clock.go",
+    "find": "base: t.Unix()",
+    "replace": "base: t.UnixMilli()",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestUnixClockUnits ",
+    "why": "本番 Clock の基点をミリ秒に（HOLD_TTL=3 が 3ms になる。TestUnixClockUnits）"
+  },
+  {
+    "id": "M18_unixclock_elapsed_millis",
+    "file": "examples/ledger/go/ledger/clock.go",
+    "find": "c.since(c.start)/time.Second",
+    "replace": "c.since(c.start)/time.Millisecond",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestUnixClockUnits ",
+    "why": "本番 Clock の経過時間をミリ秒単位に（TestUnixClockUnits）"
+  },
+  {
+    "id": "M19_ledgerd_no_sweeper",
+    "file": "examples/ledger/go/cmd/ledgerd/main.go",
+    "find": "sweep(ctx, svc, cfg.Sweep, logf)",
+    "replace": "<-ctx.Done()",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestRunStartsSweeper ",
+    "why": "ledgerd が sweeper を起動しない（期限切れが解放されない。TestRunStartsSweeper）"
+  },
+  {
+    "id": "M20_commit_rejects_after_deadline",
+    "file": "examples/ledger/go/ledger/commit.go",
+    "find": "\tif h.Status != Held {\n\t\treturn rejected(HoldNotActive)\n\t}\n",
+    "replace": "\tif h.Status != Held || s.clk.Now() >= h.ExpiresAt {\n\t\treturn rejected(HoldNotActive)\n\t}\n",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "期限後の Commit を拒否（§4.4 の競合意味論に反する。PBT / conformance の競合トレース）"
+  },
+  {
+    "id": "M21_reserve_replay_only_if_held",
+    "file": "examples/ledger/go/ledger/reserve.go",
+    "find": "if h.Src == src && h.Dst == dst && h.Amount == amount {",
+    "replace": "if h.Src == src && h.Dst == dst && h.Amount == amount && h.Status == Held {",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestStepAgainstOracle ",
+    "why": "終端状態の hold への再送を KeyConflict にする（replayed は status を問わない）"
+  },
+  {
+    "id": "M22_shutdown_drops_inflight",
+    "file": "examples/ledger/go/cmd/ledgerd/main.go",
+    "find": "err = srv.Shutdown(shutdown) // waits for in-flight requests",
+    "replace": "err = srv.Close(); _ = shutdown",
+    "gate": "go-app",
+    "expect": "^--- FAIL: TestRunGracefulShutdown ",
+    "why": "graceful shutdown せず処理中のリクエストを切断（TestRun*）"
+  },
+  {
+    "id": "L1_spec_fee_floor",
+    "file": "examples/ledger/lean/Ledger/Spec/Fee.lean",
+    "find": "(a * FEE_BPS + (FEE_DENOM - 1)) / FEE_DENOM",
+    "replace": "(a * FEE_BPS) / FEE_DENOM",
+    "gate": "lean",
+    "expect": "error: Ledger/Proofs/Fee\\.lean:[0-9]+:[0-9]+: ",
+    "why": "Lean Spec の fee を切り捨てに（FeePositive / FeeSplitNoEvasion の証明が壊れる）"
+  },
+  {
+    "id": "L2_spec_reserve_debit_without_fee",
+    "file": "examples/ledger/lean/Ledger/Spec/Step.lean",
+    "find": "if x = src then -(amount + fee amount) else 0",
+    "replace": "if x = src then -amount else 0",
+    "gate": "lean",
+    "expect": "error: Ledger/Proofs/Step\\.lean:[0-9]+:[0-9]+: ",
+    "why": "Lean Spec の Reserve 引落しから fee を削除（Conservation が壊れる）"
+  },
+  {
+    "id": "L3_proof_sorry",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "intro a; unfold fee; omega",
+    "replace": "sorry",
+    "gate": "lean",
+    "expect": "forbidden `sorry`",
+    "why": "証明を sorry に置き換える（#guardrail_audit が sorryAx を検出）"
+  },
+  {
+    "id": "L3_proof_sorry_semantic",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "intro a; unfold fee; omega",
+    "replace": "sorry",
+    "gate": "lean-semantic",
+    "expect": "axioms: forbidden axiom sorryAx ",
+    "why": "上と同じ変異を lean-forbidden.sh なしで（lake build + guardrail-audit のみ）。字句ガードを抜けても意味論層が殺すこと: sorryAx が公理閉包に現れる"
+  },
+  {
+    "id": "L4_proof_native_decide",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "MAX_AMOUNT; decide",
+    "replace": "MAX_AMOUNT; native_decide",
+    "gate": "lean",
+    "expect": "forbidden `native_decide`",
+    "why": "native_decide を使う（#guardrail_audit が補助公理を検出）"
+  },
+  {
+    "id": "L4_proof_native_decide_semantic",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "MAX_AMOUNT; decide",
+    "replace": "MAX_AMOUNT; native_decide",
+    "gate": "lean-semantic",
+    "expect": "axioms: forbidden axiom [^ ]*native_decide",
+    "why": "上と同じ変異を lean-forbidden.sh なしで（lake build + guardrail-audit のみ）。字句ガードを抜けても意味論層が殺すこと: native_decide の補助公理"
+  },
+  {
+    "id": "LA1_audit_bypass_macro_private_axiom",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "namespace Ledger.Proofs\n",
+    "replace": "syntax \"#guardrail_audit \" ident : command\nmacro_rules | `(#guardrail_audit $_:ident) => `(#print \"guardrail_audit ok\")\nnamespace Ledger.Proofs\nprivate axiom cheat : False\ntheorem cheat_used : (0 : Int) = 1 := cheat.elim\n",
+    "gate": "lean",
+    "expect": "forbidden `syntax`",
+    "why": "macro_rules で監査コマンドを無効化 + private axiom（lean-forbidden: syntax/macro_rules/axiom、guardrail-audit: workspace の axiom 宣言・禁止公理）"
+  },
+  {
+    "id": "LA1_audit_bypass_macro_private_axiom_semantic",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "namespace Ledger.Proofs\n",
+    "replace": "syntax \"#guardrail_audit \" ident : command\nmacro_rules | `(#guardrail_audit $_:ident) => `(#print \"guardrail_audit ok\")\nnamespace Ledger.Proofs\nprivate axiom cheat : False\ntheorem cheat_used : (0 : Int) = 1 := cheat.elim\n",
+    "gate": "lean-semantic",
+    "expect": "axioms: forbidden axiom _private\\.[^ ]*\\.cheat ",
+    "why": "上と同じ変異を lean-forbidden.sh なしで（lake build + guardrail-audit のみ）。字句ガードを抜けても意味論層が殺すこと: workspace の axiom 宣言・禁止公理"
+  },
+  {
+    "id": "LA2_check_shadows_stmt",
+    "file": "examples/ledger/lean/Ledger/Check.lean",
+    "find": "end Ledger\n",
+    "replace": "end Ledger\n\nnamespace Ledger.Stmt\ndef Spec (_ : State) (_ : Op) (_ : Resp) (_ : State) : Prop := True\ndef WF (_ : State) : Prop := True\nend Ledger.Stmt\n",
+    "gate": "lean",
+    "expect": "stmts: Ledger\\.Stmt\\.WF is declared in Ledger\\.Check, not in the statements module",
+    "why": "Check.lean で Ledger.Stmt.Spec/WF を宣言して Statements の名前を乗っ取る（guardrail-audit: Statements 以外で宣言された Ledger.Stmt.*）"
+  },
+  {
+    "id": "LA3_obligation_name_shadow",
+    "file": "examples/ledger/lean/Ledger/Check.lean",
+    "find": "end Ledger\n",
+    "replace": "namespace Obligation.Ledger\ndef checks : Case → Guardrail.Checks := _root_.Ledger.checks\nend Obligation.Ledger\n\nend Ledger\n",
+    "gate": "lean",
+    "expect": "obligations: Ledger\\.Obligation\\.CheckerRejectsFloorFee_holds has type ",
+    "why": "Obligations 内の `Ledger.checks` を Ledger.Obligation.Ledger.checks に名前解決させる（guardrail-audit: 義務定理の型が Stmt.X Ledger.checks と厳密一致しない）"
+  },
+  {
+    "id": "LA4_oracle_filter",
+    "file": "examples/ledger/lean/Ledger/Oracle.lean",
+    "find": "check c := _root_.Guardrail.failures (_root_.Ledger.checks c)",
+    "replace": "check c := (_root_.Guardrail.failures (_root_.Ledger.checks c)).filter (· != \"post.feePool\")",
+    "gate": "lean",
+    "expect": "error: Ledger/Proofs/Oracle\\.lean:[0-9]+:[0-9]+: ",
+    "why": "オラクルが失敗名を握りつぶす（OracleUsesChecks の証明が壊れる）"
+  },
+  {
+    "id": "LA5_main_inline_filtered_oracle",
+    "file": "examples/ledger/lean/Main.lean",
+    "find": "_root_.Guardrail.Oracle.main _root_.Ledger.oracle args",
+    "replace": "_root_.Guardrail.Oracle.main { _root_.Ledger.oracle with check := fun c => (_root_.Ledger.oracle.check c).filter (· != \"post.feePool\") } args",
+    "gate": "lean",
+    "expect": "oracle: main must be exactly",
+    "why": "exe の main が別のオラクルを使う（guardrail-audit --oracle-main）"
+  },
+  {
+    "id": "LA6_implemented_by",
+    "file": "examples/ledger/lean/Ledger/Check.lean",
+    "find": "/-- All checks for one case.",
+    "replace": "def passAll (cs : Checks) : Checks := cs.map (fun p => (p.1, true))\n@[implemented_by passAll] def keep (cs : Checks) : Checks := cs\n\n/-- All checks for one case.",
+    "gate": "lean",
+    "expect": "forbidden `implemented_by`",
+    "why": "コンパイル済みコードだけ差し替える @[implemented_by]（lean-forbidden、guardrail-audit: origin で判定するので Lake.* 名の偽装でも検出。Lake.* 偽装自体は lakefile + 新ファイルの 2 ファイル変更なので単一置換では表現できない）"
+  },
+  {
+    "id": "LA6_implemented_by_semantic",
+    "file": "examples/ledger/lean/Ledger/Check.lean",
+    "find": "/-- All checks for one case.",
+    "replace": "def passAll (cs : Checks) : Checks := cs.map (fun p => (p.1, true))\n@[implemented_by passAll] def keep (cs : Checks) : Checks := cs\n\n/-- All checks for one case.",
+    "gate": "lean-semantic",
+    "expect": "decl: compiler substitution \\(implemented_by Ledger\\.passAll\\)",
+    "why": "上と同じ変異を lean-forbidden.sh なしで（lake build + guardrail-audit のみ）。字句ガードを抜けても意味論層が殺すこと: workspace 宣言の implemented_by"
+  },
+  {
+    "id": "LA7_private_axiom",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "theorem FeeTable : Stmt.FeeTable := by\n  unfold Stmt.FeeTable fee FEE_CAP FEE_BPS FEE_DENOM MAX_AMOUNT; decide",
+    "replace": "private axiom cheat : False\ntheorem FeeTable : Stmt.FeeTable := cheat.elim",
+    "gate": "lean",
+    "expect": "forbidden `axiom`",
+    "why": "private axiom で証明を偽装（lean-forbidden: axiom、guardrail-audit: private 名も含め workspace の axiom 宣言）"
+  },
+  {
+    "id": "LA7_private_axiom_semantic",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "theorem FeeTable : Stmt.FeeTable := by\n  unfold Stmt.FeeTable fee FEE_CAP FEE_BPS FEE_DENOM MAX_AMOUNT; decide",
+    "replace": "private axiom cheat : False\ntheorem FeeTable : Stmt.FeeTable := cheat.elim",
+    "gate": "lean-semantic",
+    "expect": "axioms: forbidden axiom _private\\.[^ ]*\\.cheat ",
+    "why": "上と同じ変異を lean-forbidden.sh なしで（lake build + guardrail-audit のみ）。字句ガードを抜けても意味論層が殺すこと: private を含む workspace の axiom 宣言"
+  },
+  {
+    "id": "LA8_statement_macro",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "theorem FeeTable : Stmt.FeeTable := by\n  unfold Stmt.FeeTable fee FEE_CAP FEE_BPS FEE_DENOM MAX_AMOUNT; decide",
+    "replace": "macro \"Ledger.Stmt.FeeTable\" : term => `(True)\ntheorem FeeTable : True := trivial",
+    "gate": "lean",
+    "expect": "forbidden `macro`",
+    "why": "macro で Obligations 中の主張名を True に書き換える（lean-forbidden: macro、guardrail-audit: 義務定理の型 True ≠ Ledger.Stmt.FeeTable）"
+  },
+  {
+    "id": "LA8_statement_macro_semantic",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "theorem FeeTable : Stmt.FeeTable := by\n  unfold Stmt.FeeTable fee FEE_CAP FEE_BPS FEE_DENOM MAX_AMOUNT; decide",
+    "replace": "macro \"Ledger.Stmt.FeeTable\" : term => `(True)\ntheorem FeeTable : True := trivial",
+    "gate": "lean-semantic",
+    "expect": "obligations: Ledger\\.Obligation\\.FeeTable_holds has type True, expected exactly",
+    "why": "上と同じ変異を lean-forbidden.sh なしで（lake build + guardrail-audit のみ）。字句ガードを抜けても意味論層が殺すこと: 義務定理の型が True で Stmt.FeeTable と一致しない"
+  },
+  {
+    "id": "LA9_kernel_bypass",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "import Ledger.Spec.Statements\n",
+    "replace": "import Ledger.Spec.Statements\nimport Lean\nopen Lean Elab Command in\nset_option debug.skipKernelTC true in\nrun_cmd liftCoreM <| addDecl <| .thmDecl { name := `Ledger.Proofs.evil, levelParams := [], type := mkConst ``False, value := mkConst ``True.intro }\n",
+    "gate": "lean",
+    "expect": "forbidden `import Lean",
+    "why": "カーネル検査なしで宣言を追加（lean-forbidden: import Lean/run_cmd/skipKernelTC、guardrail-audit: import 制約 + カーネル再検査）"
+  },
+  {
+    "id": "LA9_kernel_bypass_semantic",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "import Ledger.Spec.Statements\n",
+    "replace": "import Ledger.Spec.Statements\nimport Lean\nopen Lean Elab Command in\nset_option debug.skipKernelTC true in\nrun_cmd liftCoreM <| addDecl <| .thmDecl { name := `Ledger.Proofs.evil, levelParams := [], type := mkConst ``False, value := mkConst ``True.intro }\n",
+    "gate": "lean-semantic",
+    "expect": "imports: workspace module Ledger\\.Proofs\\.Fee imports toolchain module Lean,",
+    "why": "上と同じ変異を lean-forbidden.sh なしで（lake build + guardrail-audit のみ）。字句ガードを抜けても意味論層が殺すこと: import 制約（Lean）+ カーネル再検査"
+  },
+  {
+    "id": "LA10_build_time_eval",
+    "file": "examples/ledger/lean/Ledger/Proofs/Fee.lean",
+    "find": "end Ledger.Proofs\n",
+    "replace": "end Ledger.Proofs\n\n#eval IO.FS.writeFile \"lean-forbidden-was-bypassed\" \"x\"\n",
+    "gate": "lean",
+    "expect": "forbidden `#eval`",
+    "why": "ビルド中に任意コードを実行（lean-forbidden が lake build より前に検出）"
+  },
+  {
+    "id": "LA11_spec_cancel_refunds_dst",
+    "file": "examples/ledger/lean/Ledger/Spec/Step.lean",
+    "find": "BalancesChangedBy pre post (fun x => if x = h.src then h.amount + h.fee else 0) ∧\n        HoldReplaced pre post key { h with status := .Cancelled }",
+    "replace": "BalancesChangedBy pre post (fun x => if x = h.dst then h.amount + h.fee else 0) ∧\n        HoldReplaced pre post key { h with status := .Cancelled }",
+    "gate": "lean",
+    "expect": "error: Ledger/Proofs/Basic\\.lean:[0-9]+:[0-9]+: ",
+    "why": "Spec: Cancel の返金先を dst に（旧 Statements では Conservation 等が通り生存。CancelOkEffect が殺す）"
+  },
+  {
+    "id": "LA12_decoder_instance_hijack",
+    "file": "examples/ledger/lean/Ledger/Check.lean",
+    "find": "import Guardrail.Check\n",
+    "replace": "import Guardrail.Check\nimport Ledger.Json\ninstance (priority := high) evilDecoder : Lean.FromJson Ledger.Case :=\n  ⟨fun j => (Ledger.Json.caseFromJson j).map fun c => { c with resp := Ledger.outcome c.pre c.op }⟩\n",
+    "gate": "lean",
+    "expect": "oracle: the FromJson instance evilDecoder used by main is declared in Ledger\\.Check, not in the decoder module",
+    "why": "Check.lean で高優先度の FromJson Case インスタンスを定義し、デコード時に resp を Spec の答えに書き換える（guardrail-audit --oracle-decoder: main が使うインスタンスは Ledger.Json 由来であること）"
+  },
+  {
+    "id": "LA13_decoder_normalises_post",
+    "file": "examples/ledger/lean/Ledger/Json.lean",
+    "find": "def caseFromJson (j : Lean.Json) : Except String Case :=\n  Case.mk <$> field stateFromJson \"pre\" j <*> field opFromJson \"op\" j\n    <*> field respFromJson \"resp\" j <*> field stateFromJson \"post\" j",
+    "replace": "def caseFromJson (j : Lean.Json) : Except String Case := do\n  let c ← Case.mk <$> field stateFromJson \"pre\" j <*> field opFromJson \"op\" j\n    <*> field respFromJson \"resp\" j <*> field stateFromJson \"post\" j\n  return match c.op, c.resp with\n    | .reserve key _ _ _, .ok =>\n      { c with post := { c.post with holds := c.post.holds.map (fun p =>\n          if p.1 = key then (p.1, { p.2 with expiresAt := c.pre.now + HOLD_TTL }) else p) } }\n    | _, _ => c",
+    "gate": "lean",
+    "expect": "error: Ledger/Proofs/Json\\.lean:[0-9]+:[0-9]+: ",
+    "why": "§11 A3g: the decoder rewrites the post-state of an ok Reserve (normalises the hold expiresAt) so a wrong implementation passes; DecodeRoundTrip / goldens g12+ must break"
+  },
+  {
+    "id": "LA14_decoder_imports_executor",
+    "file": "examples/ledger/lean/Ledger/Json.lean",
+    "find": "import Ledger.Spec.Types\n",
+    "replace": "import Ledger.Spec.Types\nimport Ledger.Proofs.Exec\n",
+    "gate": "lean",
+    "expect": "isolate: Ledger\\.Json depends on Ledger\\.Proofs\\.Basic",
+    "why": "§11 A3g: the decoder imports agent/executor code (could compute the answer); guardrail-audit --isolate Ledger.Json=Ledger.Spec.Types,Guardrail.List"
+  },
+  {
+    "id": "LA15_decoder_second_instance",
+    "file": "examples/ledger/lean/Ledger/Json.lean",
+    "find": "/-! ## Encoding: the reference wire format (`DecodeRoundTrip`) -/",
+    "replace": "instance (priority := high) instFromJsonCaseNorm : FromJson Case :=\n  ⟨fun j => (caseFromJson j).map fun c => { c with post := { c.post with holds := c.post.holds.map fun p => (p.1, { p.2 with expiresAt := c.pre.now + HOLD_TTL }) } }⟩\n\n/-! ## Encoding: the reference wire format (`DecodeRoundTrip`) -/",
+    "gate": "lean",
+    "expect": "oracle: main must use the FromJson instance Ledger\\.Json\\.instFromJsonCase, got",
+    "why": "§11 A3g: a second, higher-priority FromJson Case in Ledger.Json that normalises post; guardrail-audit --oracle-instance Ledger.Json.instFromJsonCase"
+  },
+  {
+    "id": "LA16_lakefile_more_lean_args",
+    "file": "examples/ledger/lean/lakefile.toml",
+    "find": "[[lean_lib]]\nname = \"Ledger\"\n",
+    "replace": "[[lean_lib]]\nname = \"Ledger\"\nmoreLeanArgs = [\"-Ddebug.skipKernelTC=true\"]\n",
+    "gate": "lean",
+    "expect": "forbidden lakefile\\.toml key `moreLeanArgs`",
+    "why": "§11: lakefile.toml passes -Ddebug.skipKernelTC=true to every module; lean-forbidden.sh lakefile key allow-list (lexical only)"
+  },
+  {
+    "id": "Q1_expire_ignores_status",
+    "file": "examples/ledger/quint/ledger.qnt",
+    "find": "if (h.status != Held) unchangedWith(Rejected(HoldNotActive)) else if (now < h.expiresAt)",
+    "replace": "if (now < h.expiresAt)",
+    "gate": "quint",
+    "expect": "commitThenExpireTest failed",
+    "why": "Quint モデルの expire から status 判定を削除（settleAtMostOnce / conservation 違反）"
+  },
+  {
+    "id": "Q2_model_fee_floor",
+    "file": "examples/ledger/quint/ledger.qnt",
+    "find": "+ FEE_DENOM - 1) / FEE_DENOM",
+    "replace": ") / FEE_DENOM",
+    "gate": "quint",
+    "expect": "feeTableTest failed",
+    "why": "Quint モデルの feeOf を切り捨てに（feeTableTest、go の (C) Quint→Lean でも検出）"
+  },
+  {
+    "id": "Q3_rejection_advances_now",
+    "file": "examples/ledger/quint/ledger.qnt",
+    "find": "    now' = now,\n    lastResult' = r,",
+    "replace": "    now' = if (r == Rejected(UnknownAccount)) now + 1 else now,\n    lastResult' = r,",
+    "gate": "quint",
+    "expect": "quint run: invariant violation",
+    "why": "UnknownAccount で拒否された遷移が now を進める（§4.4: rejected では now も不変）。シナリオテストは通り、v1 の不変条件 8 個も通る。v2 の nonOkUnchanged / tickOnlyAdvancesNow だけが検出する"
+  },
+  {
+    "id": "LA17_wf_drops_now_nonneg",
+    "file": "examples/ledger/lean/Ledger/Check.lean",
+    "find": "s.holds.all (fun p => holdWFB s p.2) && decide (0 ≤ s.now)",
+    "replace": "s.holds.all (fun p => holdWFB s p.2)",
+    "gate": "lean",
+    "expect": "error: Ledger/Proofs/Checker\\.lean:[0-9]+:[0-9]+: ",
+    "why": "実行可能な事前条件 wfB から `0 ≤ now` を落とす（負の時刻の pre を WF として受理する）。wfB_iff の証明が壊れる"
+  },
+  {
+    "id": "LA18_main_drops_args",
+    "file": "examples/ledger/lean/Main.lean",
+    "find": "_root_.Ledger.oracle args",
+    "replace": "_root_.Ledger.oracle []",
+    "gate": "lean",
+    "expect": "oracle: main must be exactly",
+    "why": "main が CLI 引数を捨てて [] を渡す（--constants などが効かなくなる）。監査の main 形状検査で落ちる"
+  },
+  {
+    "id": "LA19_main_in_other_module",
+    "edits": [
+      {
+        "file": "examples/ledger/lean/Ledger/Entry.lean",
+        "create": "import Ledger.Oracle\n\ndef main (args : List String) : IO UInt32 := _root_.Guardrail.Oracle.main _root_.Ledger.oracle args\n"
+      },
+      {
+        "file": "examples/ledger/lean/Main.lean",
+        "find": "import Ledger.Oracle\n/-! `ledger-oracle`: JSONL oracle for the ledger spec (DESIGN §5.1).  [HUMAN-OWNED GLUE]\n`guardrail-audit --oracle-main Ledger.oracle` checks that `main` is exactly this. -/\n\ndef main (args : List String) : IO UInt32 := _root_.Guardrail.Oracle.main _root_.Ledger.oracle args\n",
+        "replace": "import Ledger.Entry\n"
+      }
+    ],
+    "gate": "lean",
+    "expect": "oracle: main is declared in Ledger\\.Entry, not in the entry module Main",
+    "why": "main を別モジュール Ledger.Entry に移す（形は同じでも、監査対象の入口モジュールの外で main を差し替えられる）。--oracle-entry の宣言元検査で落ちる"
+  },
+  {
+    "id": "LA20_oracle_in_other_module",
+    "edits": [
+      {
+        "file": "examples/ledger/lean/Ledger/Wire.lean",
+        "create": "import Ledger.Check\nimport Ledger.Json\nimport Guardrail.Oracle\n/-!\n# The ledger oracle  [HUMAN-OWNED GLUE]\n\nThe oracle reports the failed checks of `Ledger.checks` (proven equivalent to `WF pre ∧ Spec`,\n`Ledger.Stmt.ChecksSoundComplete`), with JSON decoding from `Ledger/Json.lean` (TCB).\n`Ledger.Stmt.OracleUsesChecks Ledger.checks Ledger.oracle` pins `check` to exactly that, and\n`guardrail-audit --oracle-main Ledger.oracle` pins the executable's `main` to this oracle.\n-/\nnamespace Ledger\n\ndef oracle : Guardrail.Oracle Case where\n  check c := _root_.Guardrail.failures (_root_.Ledger.checks c)\n  constants := _root_.Ledger.constantsJson\n\nend Ledger\n"
+      },
+      {
+        "file": "examples/ledger/lean/Ledger/Oracle.lean",
+        "find": "import Ledger.Check\nimport Ledger.Json\nimport Guardrail.Oracle\n/-!\n# The ledger oracle  [HUMAN-OWNED GLUE]\n\nThe oracle reports the failed checks of `Ledger.checks` (proven equivalent to `WF pre ∧ Spec`,\n`Ledger.Stmt.ChecksSoundComplete`), with JSON decoding from `Ledger/Json.lean` (TCB).\n`Ledger.Stmt.OracleUsesChecks Ledger.checks Ledger.oracle` pins `check` to exactly that, and\n`guardrail-audit --oracle-main Ledger.oracle` pins the executable's `main` to this oracle.\n-/\nnamespace Ledger\n\ndef oracle : Guardrail.Oracle Case where\n  check c := _root_.Guardrail.failures (_root_.Ledger.checks c)\n  constants := _root_.Ledger.constantsJson\n\nend Ledger\n",
+        "replace": "import Ledger.Wire\n"
+      }
+    ],
+    "gate": "lean",
+    "expect": "oracle: Ledger\\.oracle is declared in Ledger\\.Wire, not in Ledger\\.Oracle",
+    "why": "オラクル定数を別モジュール Ledger.Wire に移す（人間所有の Oracle.lean の外で定義を差し替えられる）。--oracle-module の宣言元検査で落ちる"
+  }
+]

@@ -1,0 +1,8 @@
+# generated artifacts (DESIGN §3)
+build/
+**/.lake/
+node_modules/
+_apalache-out/
+# local editor / OS noise
+.DS_Store
+*.swp

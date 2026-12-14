@@ -1,0 +1,62 @@
+# Shared CI setup (DESIGN §7.3). [H] human-owned.
+# elan + the Lean toolchain pinned by lean-toolchain, Node + Quint (npm ci), Go, and the .lake cache.
+name: setup-toolchains
+description: Install elan (pinned toolchain), Node + Quint, Go; restore the Lake build cache
+runs:
+  using: composite
+  steps:
+    - name: Check that both Lean packages pin the same toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        diff lib/lean/lean-toolchain examples/ledger/lean/lean-toolchain
+        echo "LEAN_TOOLCHAIN=$(tr -d '[:space:]' < lib/lean/lean-toolchain)" >> "$GITHUB_ENV"
+
+    - name: Cache elan toolchain
+      uses: actions/cache@v6
+      with:
+        path: ~/.elan
+        key: elan-${{ runner.os }}-${{ hashFiles('lib/lean/lean-toolchain') }}
+
+    - name: Install elan (toolchain pinned by lean-toolchain)
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ ! -x "$HOME/.elan/bin/elan" ]; then
+          # TODO(pin): fetch a tagged elan-init.sh and verify its checksum
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --no-modify-path --default-toolchain "$LEAN_TOOLCHAIN"
+        fi
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        "$HOME/.elan/bin/elan" toolchain install "$LEAN_TOOLCHAIN"
+        "$HOME/.elan/bin/lean" --version
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "22"
+        cache: npm
+
+    - name: Install Quint (package-lock.json)
+      shell: bash
+      run: npm ci
+
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: lib/go/go.mod
+        cache-dependency-path: |
+          lib/go/go.mod
+          examples/ledger/go/go.mod
+
+    # Restore only. The cache is SAVED only by pushes to main (see verify.yml), so a pull request can
+    # restore build outputs produced from reviewed code but never write its own (cache poisoning).
+    # Lake rebuilds by content hash and guardrail-audit re-checks every workspace declaration with
+    # the kernel, so an older cache only speeds things up.
+    - name: Restore Lake build outputs (.lake)
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          lib/lean/.lake
+          examples/ledger/lean/.lake
+        key: lake-${{ runner.os }}-${{ hashFiles('lib/lean/lean-toolchain', '**/lake-manifest.json') }}-${{ hashFiles('lib/lean/**/*.lean', 'examples/ledger/lean/**/*.lean', '**/lakefile.toml') }}
+        restore-keys: |
+          lake-${{ runner.os }}-${{ hashFiles('lib/lean/lean-toolchain', '**/lake-manifest.json') }}-

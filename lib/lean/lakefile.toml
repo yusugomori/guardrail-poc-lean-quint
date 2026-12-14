@@ -1,0 +1,16 @@
+# [H] human-owned (gate infrastructure): the library's build configuration.
+name = "guardrail"
+version = "0.1.0"
+defaultTargets = ["Guardrail", "guardrail-audit"]
+
+# Shared, trusted library used by app specs (List), checkers (Check) and oracles (Oracle).
+# It must not import the meta-programming framework (`Lean`), see `guardrail-audit --toolchain-allow`.
+[[lean_lib]]
+name = "Guardrail"
+
+# Out-of-band audit driver: loads the built .olean files and checks them as data
+# (Guardrail/Audit.lean). Not imported by any app module.
+[[lean_exe]]
+name = "guardrail-audit"
+root = "GuardrailAudit"
+supportInterpreter = false

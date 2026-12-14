@@ -1,0 +1,16 @@
+{"id":"g1-reserve-exact","ok":true}
+{"id":"g2-insufficient","ok":true}
+{"id":"g3-floor-fee-bug","ok":false,"mustInclude":["resp.outcome"]}
+{"id":"g4-commit","ok":true}
+{"id":"g5-double-release","ok":false,"mustInclude":["resp.outcome","post.unchanged"]}
+{"id":"g6-commit-no-feepool-credit","ok":false,"mustInclude":["post.feePool"]}
+{"id":"g7-tick-wrong-now","ok":false,"mustInclude":["post.now"]}
+{"id":"g8-rejected-but-state-changed","ok":false,"mustInclude":["post.unchanged"]}
+{"id":"g9-pre-not-wf","ok":false,"mustInclude":["pre.wf"]}
+{"id":"g10-cancel-refunds-dst","ok":false,"mustInclude":["post.balances"]}
+{"id":"g11-wrong-reason","ok":false,"mustInclude":["resp.outcome"]}
+{"id":"g12-reserve-wrong-expiresAt","ok":false,"mustInclude":["post.holds"]}
+{"id":"g13-reserve-wrong-hold-fee","ok":false,"mustInclude":["post.holds"]}
+{"id":"g14-reserve-wrong-hold-amount","ok":false,"mustInclude":["post.holds"]}
+{"id":"g15-reserve-hold-src-dst-swapped","ok":false,"mustInclude":["post.holds"]}
+{"id":"g16-untouched-account-changed","ok":false,"mustInclude":["post.balances"]}

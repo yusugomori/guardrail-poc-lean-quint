@@ -1,0 +1,68 @@
+# Go tests that `make go` requires to RUN and PASS (DESIGN §6.3, §7.3).  [H:gate]
+#
+# Checked by lib/scripts/go-test-gate.sh on the `go test -json` stream of each module, for both the
+# `-race` and the plain build. A listed test fails the gate if it did not run, failed, or was
+# skipped (itself or any of its subtests). `go test ./...` alone would pass if an agent moved a
+# package out of `./...` (a nested go.mod, a `_` / `testdata` directory, a build tag) or emptied a
+# test file; this list is what makes the cross-checks (A)(B)(C), the contract and the mutation
+# kills non-optional.
+#
+# Format: <package import path> <test name>   (`Test/sub` for a subtest; `#` comments)
+# Every entry must belong to one of the repo's Go modules (lib/go, examples/ledger/go), and each
+# module must have at least one entry; go-test-gate.sh fails otherwise.
+
+# ---- examples/ledger/go: (A) PBT vs the Lean oracle ------------------------------------------
+example.com/ledger/pbt                  TestStepAgainstOracle
+example.com/ledger/pbt                  TestWalksAgainstOracle
+example.com/ledger/pbt                  TestGeneratorCoverage
+example.com/ledger/pbt                  TestProductionShareBounds
+example.com/ledger/pbt                  TestWFRejects
+
+# ---- (B) trace replay vs Quint, (C) Quint transitions vs the Lean oracle, coverage -------------
+example.com/ledger/conformance          TestReplayQuintTraces
+example.com/ledger/conformance          TestQuintTransitionsAgainstLean
+example.com/ledger/conformance          TestCoverageRejectsThinTraces
+example.com/ledger/conformance          TestDriftRejected
+example.com/ledger/conformance          TestHandTraceCommitBeforeDeadlineIsNoRace
+example.com/ledger/conformance          TestTransitionCasesRejectsBadTraces
+example.com/ledger/conformance          TestInvalidInitialStateRejected
+
+# ---- contract: constants and goldens (Go == constants.json == Quint == ledger-oracle) ----------
+example.com/ledger/contract             TestConstants
+example.com/ledger/contract             TestConstants/contract
+example.com/ledger/contract             TestConstants/quint
+example.com/ledger/contract             TestConstants/oracle
+example.com/ledger/contract             TestQuintConstantsParser
+example.com/ledger/contract             TestGolden
+example.com/ledger/contract             TestGolden/encoding
+example.com/ledger/contract             TestGolden/implementation
+example.com/ledger/contract             TestGolden/oracle
+example.com/ledger/contract             TestGoldenIDChecks
+example.com/ledger/contract             TestGoldenRequired
+example.com/ledger/contract             TestMissingFailures
+
+# ---- harness (Result.Hold check) and the unit tests that kill M14, M17-M19, M22 ----------------
+example.com/ledger/internal/harness     TestCountError
+example.com/ledger/ledger               TestConcurrentConservation
+example.com/ledger/ledger               TestUnixClockUnits
+example.com/ledger/cmd/ledgerd          TestRunStartsSweeper
+example.com/ledger/cmd/ledgerd          TestRunGracefulShutdown
+example.com/ledger/httpapi              TestStatusMapping
+
+# ---- input hardening and overflow / shutdown guards (regressions of earlier review findings) ----
+example.com/ledger/httpapi              TestStrictFields
+example.com/ledger/httpapi              TestBodyLimit
+example.com/ledger/httpapi              TestInternalError
+example.com/ledger/ledger               TestConstructorsBoundTotal
+example.com/ledger/ledger               TestReserveTimeOverflow
+example.com/ledger/ledger               TestManualClockAdvanceRange
+example.com/ledger/cmd/ledgerd          TestRunShutdownTimeoutClosesConnections
+example.com/ledger/cmd/ledgerd          TestRunServeFailureClosesConnections
+example.com/ledger/cmd/ledgerd          TestRunReadTimeout
+example.com/ledger/cmd/ledgerd          TestRunRejectsOversizedSupply
+
+# ---- lib/go self-tests the guarantees rest on --------------------------------------------------
+example.com/guardrail/replay            TestCoverage
+example.com/guardrail/replay            TestCoverageCatchesInitOnlyTraces
+example.com/guardrail/replay            TestNewLabelPerTrace
+example.com/guardrail/oracle            TestProtocolViolations

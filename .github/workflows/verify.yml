@@ -1,0 +1,154 @@
+# Guardrail CI (DESIGN §7.3). [H] human-owned: changes need CODEOWNERS review.
+#
+# Jobs (all blocking on pull requests and pushes to main):
+#   verify    make test-scripts, lean, lean-audit, quint, traces + go, spec-trailers (PRs only)
+#   mutation  make mutation (full suite, 56 mutants; runs in parallel with `verify`, ~5 min locally)
+# Nightly (schedule / manual): random seeds for traces + go + the Quint simulation, the full mutation
+# suite, and the optional (non-gating) Apalache check.
+#
+# Why the full mutation suite on every PR: it is the only gate that notices a weakened test,
+# statement, invariant or observation; sampling it would let a PR weaken exactly the parts it does
+# not sample. If its time becomes a problem, split it (DESIGN §10): mutants whose files the PR
+# touches + all lexical/audit mutants on PRs, the rest nightly.
+name: verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 18 * * *" # nightly (03:17 JST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GUARDRAIL_STRICT: "1" # skip is not pass (DESIGN §5.3.5)
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # spec-trailers needs BASE..HEAD
+
+      - uses: ./.github/actions/setup-toolchains
+
+      - name: "0. make test-scripts (regression tests of the gate scripts; no build)"
+        run: make test-scripts
+
+      - name: "1. make lean (lean-forbidden BEFORE lake build, lake build, guardrail-audit incl. kernel re-check)"
+        run: make lean
+
+      - name: "2. make lean-audit (forbidden tokens)"
+        run: make lean-audit
+
+      - name: "3. make quint (typecheck, tests, 11 invariants, 16 observations)"
+        run: make quint
+
+      - name: "4. make traces && make go (required tests, -race and plain builds: PBT -> Lean, replay + coverage, Quint -> Lean, contract)"
+        run: make traces && make go
+
+      - name: "5. make spec-trailers (Spec-Change policy)"
+        if: github.event_name == 'pull_request'
+        run: make spec-trailers BASE=origin/${{ github.base_ref }}
+
+      # Only pushes to main write the Lake cache (PRs restore it but never save it).
+      - name: Save Lake build outputs (.lake)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            lib/lean/.lake
+            examples/ledger/lean/.lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lib/lean/lean-toolchain', '**/lake-manifest.json') }}-${{ hashFiles('lib/lean/**/*.lean', 'examples/ledger/lean/**/*.lean', '**/lakefile.toml') }}
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: guardrail-verify-diagnostics
+          if-no-files-found: ignore
+          path: |
+            build/oracle/
+            build/quint/
+
+  mutation:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchains
+
+      # The runner copies the tree (incl. .lake) and runs a baseline of every gate first, so the
+      # Lean build here is only to warm .lake before the copy.
+      - name: make lean (warm .lake)
+        run: make lean
+
+      - name: "6. make mutation (every mutant must be killed by its gate)"
+        run: make mutation
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: guardrail-mutation-report
+          if-no-files-found: ignore
+          path: build/mutation/
+
+  nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchains
+
+      - name: make lean
+        run: make lean
+
+      - name: "Random seeds: make traces go (QUINT_SEED / GUARDRAIL_SEED are printed)"
+        run: make nightly
+
+      - name: Random-seed Quint simulation (invariants + observations)
+        run: |
+          seed=$(( (RANDOM << 15) | RANDOM ))
+          echo "QUINT_SEED=$seed"
+          make quint QUINT_SEED=$seed
+
+      - name: Full mutation suite
+        run: make mutation
+
+      # TODO (DESIGN §10): independent kernel check, e.g. export the environment (lean4export) and
+      # re-check it with a second kernel implementation (nanoda / lean4lean). `guardrail-audit`
+      # replays with Lean's own kernel only (leanchecker crashes on multi-module input in 4.36).
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Optional bounded model check (Apalache, non-gating)
+        continue-on-error: true
+        run: make verify-apalache
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: guardrail-nightly-diagnostics
+          if-no-files-found: ignore
+          path: |
+            build/oracle/
+            build/quint/
+            build/traces/
+            build/mutation/

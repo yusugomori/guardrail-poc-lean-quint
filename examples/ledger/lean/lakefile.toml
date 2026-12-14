@@ -1,0 +1,17 @@
+# [H:spec] human-owned (listed in .guardrail/spec-paths). Only the keys allowed by lib/scripts/lean-forbidden.sh.
+name = "ledger"
+version = "0.1.0"
+defaultTargets = ["Ledger", "ledger-oracle"]
+
+[[require]]
+name = "guardrail"
+path = "../../../lib/lean"
+
+# Spec, statements, proofs, checker, JSON decoder. Building it type-checks Ledger/Obligations.lean
+# (every statement against its proof); the gate is `guardrail-audit` (run by `make lean`).
+[[lean_lib]]
+name = "Ledger"
+
+[[lean_exe]]
+name = "ledger-oracle"
+root = "Main"
